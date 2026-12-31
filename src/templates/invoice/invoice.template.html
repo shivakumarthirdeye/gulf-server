@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Invoice {{invoiceNumber}} – Gulf In Cart</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  @page { size: A4; margin: 8mm 0; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --blue: #2454EF;      /* brand blue */
+    --navy: #071A3D;      /* dark navy */
+    --blue-soft: #EEF3FF; /* light blue */
+    --text: #0F172A;      /* main text */
+    --muted: #64748B;     /* secondary text */
+    --border: #E2E8F0;    /* light border */
+    --white: #FFFFFF;
+    --grey: #F8FAFC;      /* soft grey */
+    --paid: #15803D;
+  }
+  html, body { background: #E9EDF5; }
+  body {
+    font-family: "Segoe UI", "Helvetica Neue", Arial, "Noto Naskh Arabic", Tahoma, sans-serif;
+    color: var(--text); font-size: 10.5pt; line-height: 1.45;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact;
+  }
+  .ar { font-family: "Noto Naskh Arabic", Tahoma, "Segoe UI", sans-serif; direction: rtl; }
+  .page {
+    width: 210mm; min-height: 297mm; margin: 0 auto; background: var(--white);
+    display: block; position: relative;
+  }
+  @media screen and (max-width: 215mm) { .page { width: 100%; } }
+
+  /* ---------- Header ---------- */
+  .head { padding: 14mm 16mm 7mm; display: flex; justify-content: space-between; align-items: flex-start; gap: 10mm; }
+  .brand { display: flex; align-items: center; gap: 4mm; }
+  .brand img { width: 44mm; height: auto; display: block; }
+  .brand-name { font-size: 17pt; font-weight: 800; color: var(--navy); letter-spacing: .03em; line-height: 1.1; }
+  .brand-name small { display: block; font-size: 8.5pt; font-weight: 400; color: var(--muted); letter-spacing: 0; margin-top: 1mm; }
+  .title { text-align: right; }
+  .title h1 { font-size: 26pt; font-weight: 800; color: var(--blue); letter-spacing: .02em; line-height: 1; }
+  .title .ar { font-size: 12pt; color: var(--muted); margin-top: 1.5mm; text-align: right; }
+  .accent { height: 1.6mm; margin: 0 16mm; background: var(--blue); border-radius: 1mm; }
+
+  .body { padding: 8mm 16mm 0; flex: 1; }
+
+  /* ---------- Summary strip ---------- */
+  .summary { display: grid; grid-template-columns: repeat(4, 1fr); background: var(--grey); border: 1px solid var(--border); border-radius: 3mm; }
+  .summary div { padding: 3.8mm 4.5mm; border-right: 1px solid var(--border); }
+  .summary div:last-child { border-right: 0; }
+  .summary span { display: block; font-size: 8.5pt; color: var(--muted); margin-bottom: 1mm; }
+  .summary b { font-size: 10.5pt; font-weight: 600; color: var(--text); word-break: break-word; }
+  .summary .status { display: inline-block; padding: .5mm 3mm; border-radius: 10mm; font-size: 9pt; font-weight: 700;
+            color: var(--paid); background: #DCFCE7; border: 1px solid #BBF7D0; }
+
+  /* ---------- Details blocks ---------- */
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 10mm; margin-top: 8mm; }
+  h2 { font-size: 10pt; font-weight: 700; color: var(--navy); padding-bottom: 1.8mm; margin-bottom: 3mm;
+       border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: baseline; }
+  h2 .ar { font-size: 10pt; font-weight: 600; color: var(--blue); }
+  dl { display: grid; grid-template-columns: 34mm 1fr; row-gap: 1.8mm; column-gap: 3mm; font-size: 9.5pt; }
+  dt { color: var(--muted); }
+  dd { color: var(--text); font-weight: 500; word-break: break-word; }
+
+  .section { margin-top: 8mm; }
+  .purchase { background: var(--grey); border: 1px solid var(--border); border-radius: 3mm; padding: 5mm 6mm; }
+  .purchase dl { grid-template-columns: 32mm 1fr 32mm 1fr; }
+
+  /* ---------- Table ---------- */
+  table.items { width: 100%; border-collapse: collapse; font-size: 9.5pt; }
+  table.items thead th { text-align: left; background: var(--navy); color: var(--white); font-size: 8.8pt; font-weight: 600; padding: 3mm; }
+  table.items thead th:first-child { border-radius: 2mm 0 0 0; }
+  table.items thead th:last-child { border-radius: 0 2mm 0 0; }
+  table.items .num { text-align: right; white-space: nowrap; }
+  table.items td { padding: 3mm; border-bottom: 1px solid var(--border); vertical-align: top; color: var(--text); }
+  table.items tbody tr:nth-child(even) td { background: var(--grey); }
+  table.items td small { display: block; color: var(--muted); font-size: 8.5pt; margin-top: .6mm; }
+  table.items tr { page-break-inside: avoid; }
+
+  /* ---------- Totals ---------- */
+  .totals-wrap { display: flex; justify-content: space-between; align-items: flex-start; gap: 10mm; margin-top: 6mm; }
+  .note { flex: 1; font-size: 8.5pt; color: var(--muted); padding-top: 2mm; }
+  .totals { width: 82mm; background: var(--blue-soft); border: 1px solid #D6E2FF; border-radius: 3mm; padding: 4mm 5mm; font-size: 10pt; }
+  .totals .r { display: flex; justify-content: space-between; padding: 1.7mm 0; border-bottom: 1px solid #D6E2FF; }
+  .totals .r span:first-child { color: var(--muted); }
+  .totals .grand { display: flex; justify-content: space-between; align-items: center; padding-top: 3.2mm; font-weight: 700; color: var(--navy); }
+  .totals .grand span:last-child { font-size: 15pt; font-weight: 800; color: var(--blue); }
+
+  /* ---------- Footer ---------- */
+  .info { margin: 8mm 16mm 0; padding-top: 4mm; border-top: 1px solid var(--border); font-size: 8.5pt; color: var(--muted); }
+  .info ul { padding-left: 4mm; }
+  .info li { margin-bottom: .8mm; }
+  .foot { margin-top: 6mm; background: var(--navy); color: var(--white); padding: 5mm 16mm; display: flex; justify-content: space-between; align-items: center; font-size: 8.5pt; border-top: 1.6mm solid var(--blue); }
+  .foot b { font-weight: 700; letter-spacing: .04em; }
+  @media print {
+    html, body { background: #fff; }
+    .summary, .cols, .purchase, .totals-wrap, .info, .foot { break-inside: avoid; }
+    thead { display: table-header-group; }
+    .page { min-height: 0; }
+    body { font-size: 9.5pt; line-height: 1.35; }
+    .head { padding: 4mm 16mm; }
+    .body { padding-top: 5mm; }
+    .cols, .section { margin-top: 5mm; }
+    .purchase { padding: 4mm 5mm; }
+    dl { font-size: 9pt; row-gap: 1.3mm; }
+    table.items td, table.items thead th { padding: 2.4mm 3mm; }
+    .totals-wrap { margin-top: 4mm; }
+    .totals .r { padding: 1.2mm 0; }
+    .info { margin-top: 5mm; padding-top: 3mm; }
+    .foot { margin-top: 4mm; padding-top: 4mm; padding-bottom: 4mm; }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <header class="head">
+    <div class="brand">
+      <img src="{{logoUrl}}" alt="Gulf In Cart">
+      
+    </div>
+    <div class="title">
+      <h1>INVOICE</h1>
+      <div class="ar">فاتورة دفع</div>
+    </div>
+  </header>
+  <div class="accent"></div>
+
+  <main class="body">
+
+    <section class="summary">
+      <div><span>Invoice No.</span><b>{{invoiceNumber}}</b></div>
+      <div><span>Invoice Date</span><b>{{invoiceDate}}</b></div>
+      <div><span>Payment Date</span><b>{{paymentDate}}</b></div>
+      <div><span>Status</span><b class="status">{{paymentStatus}}</b></div>
+    </section>
+
+    <div class="cols">
+      <section>
+        <h2>Billed To <span class="ar">العميل</span></h2>
+        <dl>
+          <dt>Name</dt><dd>{{customerName}}</dd>
+          <dt>Email</dt><dd>{{customerEmail}}</dd>
+          <dt>Contact</dt><dd>{{customerPhone}}</dd>
+          <dt>Country</dt><dd>{{customerCountry}}</dd>
+          <dt>Dealer / Company</dt><dd>{{companyName}}</dd>
+        </dl>
+      </section>
+      <section>
+        <h2>Payment <span class="ar">الدفع</span></h2>
+        <dl>
+          <dt>Transaction ID</dt><dd>{{transactionId}}</dd>
+          <dt>Method</dt><dd>{{paymentMethod}}</dd>
+          <dt>Currency</dt><dd>{{currency}}</dd>
+          <dt>Paid On</dt><dd>{{paymentDate}}</dd>
+        </dl>
+      </section>
+    </div>
+
+    <section class="section">
+      <h2>Purchase Details <span class="ar">تفاصيل الشراء</span></h2>
+      <div class="purchase">
+        <dl>
+          <dt>Category</dt><dd>{{purchaseCategory}}</dd>
+          <dt>Package / Plan</dt><dd>{{packageName}}</dd>
+          <dt>Listing / Ad ID</dt><dd>{{listingId}}</dd>
+          <dt>Vehicle / Dealer</dt><dd>{{itemName}}</dd>
+          <dt>Duration</dt><dd>{{packageDuration}}</dd>
+          <dt>Quantity</dt><dd>{{quantity}}</dd>
+          <dt>Activation Date</dt><dd>{{activationDate}}</dd>
+          <dt>Expiry Date</dt><dd>{{expiryDate}}</dd>
+        </dl>
+      </div>
+    </section>
+
+    <section class="section">
+      <table class="items">
+        <thead>
+          <tr>
+            <th>Description</th>
+            <th class="num">Qty</th>
+            <th class="num">Unit Price</th>
+            <th class="num">Amount</th>
+          </tr>
+        </thead>
+        <tbody>
+          {{lineItems}}
+
+        </tbody>
+      </table>
+
+      <div class="totals-wrap">
+        <div class="note">
+          Amounts are shown in {{currency}}.<br>
+          VAT Reg. No.: {{vatNumber}}<br>
+          Wallet: {{currency}} {{walletAmount}}<br>
+          Online Paid: {{currency}} {{onlineAmount}}
+        </div>
+        <div class="totals">
+          <div class="r"><span>Subtotal</span><span>{{currency}} {{subtotal}}</span></div>
+          <div class="r"><span>Add-ons</span><span>{{currency}} {{addons}}</span></div>
+          <div class="r"><span>Discount / Promo</span><span>- {{currency}} {{discount}}</span></div>
+          <div class="r"><span>{{taxLabel}}</span><span>{{taxAmountDisplay}}</span></div>
+          <div class="grand"><span>Total Paid</span><span>{{currency}} {{total}}</span></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <section class="info">
+    <ul>
+      <li>This is a system-generated invoice issued on successful payment. No signature is required.</li>
+      <li>The purchased service is subject to Gulf In Cart's Terms &amp; Conditions.</li>
+      <li>For payment-related queries, please contact Gulf In Cart customer support.</li>
+    </ul>
+  </section>
+
+  <footer class="foot">
+    <b>GULF IN CART</b>
+    <span>www.gulfincart.com</span>
+  </footer>
+
+</div>
+</body>
+</html>

@@ -1,0 +1,28 @@
+export const ADVERTISEMENT_CATEGORIES = [
+  "HOME_PAGE_BANNER",
+  "LISTING_BANNER",
+  "SMALL_ADVERTISEMENT_SPACE",
+];
+
+export const ACTIVE_ADVERTISEMENT_CATEGORIES = [
+  "HOME_PAGE_BANNER",
+  "LISTING_BANNER",
+  "SMALL_ADVERTISEMENT_SPACE",
+];
+
+export const ADVERTISEMENT_DURATIONS = [7, 15, 30, 60, 90];
+
+export const ADVERTISEMENT_CATEGORY_LABELS = {
+  HOME_PAGE_BANNER: "Home Page Banner",
+  LISTING_BANNER: "Listing Banner",
+  SMALL_ADVERTISEMENT_SPACE: "Small Advertisement Space",
+};
+
+export const ADVERTISEMENT_CATEGORY_LABELS_BY_LANGUAGE = {
+  en: ADVERTISEMENT_CATEGORY_LABELS,
+  ar: {
+    HOME_PAGE_BANNER: "بانر الصفحة الرئيسية",
+    LISTING_BANNER: "بانر صفحة القوائم",
+    SMALL_ADVERTISEMENT_SPACE: "مساحة إعلانية صغيرة",
+  },
+};
