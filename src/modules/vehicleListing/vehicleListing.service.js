@@ -315,13 +315,42 @@ const createCountryLocationFilter = (value) => {
   };
 };
 
+const getSelectedCountryValue = (query = {}) =>
+  String(query.country || query.selectedCountry || query.countryName || "").trim();
+
 const getSelectedCountryFilter = (query = {}) => {
-  const selectedCountry = String(
-    query.country || query.selectedCountry || query.countryName || "",
-  ).trim();
+  const selectedCountry = getSelectedCountryValue(query);
 
   return selectedCountry ? createCountryLocationFilter(selectedCountry) : null;
 };
+
+// A dealer belongs to a country through its main address or any of its offices,
+// so a dealer with offices in UAE and KSA is listed under both countries.
+const getSelectedCountryDealerFilter = (query = {}) => {
+  const selectedCountry = getSelectedCountryValue(query);
+  if (!selectedCountry) return null;
+
+  const countryMatch = createCountryLocationFilter(selectedCountry)["location.country"];
+
+  return {
+    $or: [
+      { "location.country": countryMatch },
+      { "offices.country": countryMatch },
+    ],
+  };
+};
+
+const doesCountryMatch = (value, selectedCountry) => {
+  if (!value || !selectedCountry) return false;
+  return createCountryLocationFilter(selectedCountry)["location.country"].$in.some((regex) =>
+    regex.test(String(value).trim()),
+  );
+};
+
+const findOfficeForCountry = (offices = [], selectedCountry = "") =>
+  selectedCountry
+    ? offices.find((office) => doesCountryMatch(office?.country, selectedCountry)) || null
+    : null;
 
 const firstNonEmptyExpression = (...values) =>
   values.reduceRight(
@@ -3145,6 +3174,19 @@ export const getPublicSellerProfileService = async ({
     ...getPublicVisibleListingMatch(),
   };
 
+  // Dealers selling in several countries (e.g. AutoMax UAE + KSA) show only the
+  // visitor's country. If the dealer has nothing there, show everything, so
+  // single-country dealers look exactly as before.
+  const selectedCountry = isPlatformSeller ? "" : getSelectedCountryValue(query);
+  const selectedCountryFilter = selectedCountry ? createCountryLocationFilter(selectedCountry) : null;
+  const hasListingsInSelectedCountry = selectedCountryFilter
+    ? Boolean(await VehicleListing.exists({ ...baseMatch, ...selectedCountryFilter }))
+    : false;
+
+  if (hasListingsInSelectedCountry) {
+    Object.assign(baseMatch, selectedCountryFilter);
+  }
+
   const match = { ...baseMatch };
 
   if (query.condition && query.condition !== "all") {
@@ -3324,8 +3366,25 @@ export const getPublicSellerProfileService = async ({
     language,
     paths: PUBLIC_LISTING_CARD_TRANSLATION_PATHS,
   });
-  const dealerBusiness = publicDealer?.business || {};
-  const dealerLocation = publicDealer?.location || {};
+  const selectedOffice = findOfficeForCountry(publicDealer?.offices || [], selectedCountry);
+  const dealerBusiness = {
+    ...(publicDealer?.business || {}),
+    ...(selectedOffice?.phone && { phone: selectedOffice.phone, phone2: "", phone3: "" }),
+    ...(selectedOffice?.whatsapp && { whatsapp: selectedOffice.whatsapp }),
+    ...(selectedOffice?.email && { email: selectedOffice.email }),
+  };
+  // The office in the visitor's country replaces the main address; its own map
+  // link is used and the main address pin is dropped.
+  const dealerLocation = selectedOffice
+    ? {
+        address: selectedOffice.address || "",
+        city: selectedOffice.city || "",
+        country: selectedOffice.country || "",
+        mapsLink: selectedOffice.mapsLink || "",
+        lat: null,
+        lng: null,
+      }
+    : publicDealer?.location || {};
   const listingSellerName = items.find((item) => item?.dealer)?.dealer || "";
   const sellerName =
     dealerBusiness.name ||
@@ -3333,8 +3392,12 @@ export const getPublicSellerProfileService = async ({
     (!publicDealer ? listingSellerName : "") ||
     seller.fullName ||
     "Verified seller";
-  const sellerCity = dealerLocation.city || seller.currentCity || seller.locationCity || "";
-  const sellerCountry = dealerLocation.country || seller.currentCountryIso || seller.countryIso || "";
+  const sellerCity = selectedOffice
+    ? dealerLocation.city
+    : dealerLocation.city || seller.currentCity || seller.locationCity || "";
+  const sellerCountry = selectedOffice
+    ? dealerLocation.country
+    : dealerLocation.country || seller.currentCountryIso || seller.countryIso || "";
   const sellerLocation = [
     dealerLocation.address,
     sellerCity,
@@ -3404,8 +3467,21 @@ export const getPublicSellerProfileService = async ({
         : null,
     });
 
+  if (selectedOffice) {
+    // Keep one stable profile URL; the office shown must not change the slug.
+    const { slug, canonicalPath } = decoratePublicSellerSeo({
+      id: String(seller._id),
+      name: sellerName,
+      countryIso:
+        publicDealer?.location?.country || seller.currentCountryIso || seller.countryIso || "",
+    });
+    responseSeller.slug = slug;
+    responseSeller.canonicalPath = canonicalPath;
+  }
+
   const response = {
     seller: responseSeller,
+    selectedCountry: hasListingsInSelectedCountry ? selectedCountry : "",
     stats: {
       totalListings: statsResult.totalListings || 0,
       totalViews: publicDealer ? getDealerProfileViews(publicDealer) : statsResult.totalViews || 0,
@@ -3841,6 +3917,7 @@ export const getFeaturedDealersService = async (query = {}, language = "en") => 
   const featuredOnly =
     query.featuredOnly === true || String(query.featuredOnly || "").toLowerCase() === "true";
   const selectedCountryFilter = getSelectedCountryFilter(query);
+  const selectedCountryDealerFilter = getSelectedCountryDealerFilter(query);
   const listingImageUrlsExpression = {
     $filter: {
       input: {
@@ -3884,19 +3961,31 @@ export const getFeaturedDealersService = async (query = {}, language = "en") => 
   };
   const dealerMatch = {
     ...getPublishedDealerMatch(),
-    ...selectedCountryFilter,
   };
+  const dealerConditions = [];
+
+  if (selectedCountryDealerFilter) {
+    dealerConditions.push(selectedCountryDealerFilter);
+  }
 
   if (search) {
     const searchRegex = { $regex: escapeRegex(search), $options: "i" };
 
-    dealerMatch.$or = [
-      { "business.name": searchRegex },
-      { "business.category": searchRegex },
-      { "business.description": searchRegex },
-      { "location.city": searchRegex },
-      { "location.country": searchRegex },
-    ];
+    dealerConditions.push({
+      $or: [
+        { "business.name": searchRegex },
+        { "business.category": searchRegex },
+        { "business.description": searchRegex },
+        { "location.city": searchRegex },
+        { "location.country": searchRegex },
+        { "offices.city": searchRegex },
+        { "offices.country": searchRegex },
+      ],
+    });
+  }
+
+  if (dealerConditions.length) {
+    dealerMatch.$and = dealerConditions;
   }
 
   if (businessCategoryValues.length === 1) {
@@ -4019,6 +4108,7 @@ export const getFeaturedDealersService = async (query = {}, language = "en") => 
             },
           },
         },
+        offices: { $ifNull: ["$offices", []] },
         listingsCount: { $ifNull: [{ $first: "$listingStats.totalListings" }, 0] },
         totalViews: { $ifNull: [{ $first: "$listingStats.totalViews" }, 0] },
         photoCount: { $ifNull: [{ $first: "$listingStats.totalPhotos" }, 0] },
@@ -4049,14 +4139,20 @@ export const getFeaturedDealersService = async (query = {}, language = "en") => 
     },
   ]);
 
-  const items = (result?.items || []).map(({ dealerCountry, sellerCountry, sellerCountryFallback, ...item }) => {
+  const selectedCountry = getSelectedCountryValue(query);
+  const items = (result?.items || []).map(({ dealerCountry, sellerCountry, sellerCountryFallback, offices, ...item }) => {
     // The display location includes the city, which is not part of the profile URL.
     const { slug, canonicalPath } = decoratePublicSellerSeo({
       sellerId: item.sellerId,
       name: item.name,
       country: dealerCountry || sellerCountry || sellerCountryFallback,
     });
-    return { ...item, slug, canonicalPath, sellerPath: canonicalPath };
+    // Show the office in the visitor's country when the dealer has one there.
+    const office = findOfficeForCountry(offices, selectedCountry);
+    const location = office
+      ? [office.city, office.country].filter(Boolean).join(", ")
+      : item.location;
+    return { ...item, location, slug, canonicalPath, sellerPath: canonicalPath };
   });
   const totalItems = result?.total?.[0]?.count || 0;
 
@@ -4175,6 +4271,28 @@ export const getMyListingsService = async (userId, query) => {
 
   if (query.activeOnly) {
     matchStage.isActive = true;
+  }
+
+  // Country switcher in the dealer portal: the countries this seller has cars in,
+  // counted before the status/country filters so the switcher always lists them all.
+  const countryCountsPromise = VehicleListing.aggregate([
+    {
+      $match: {
+        owner: matchStage.owner,
+        isDeleted: false,
+        ...(matchStage.listingSource ? { listingSource: matchStage.listingSource } : {}),
+        "location.country": { $nin: [null, ""] },
+      },
+    },
+    { $group: { _id: "$location.country", count: { $sum: 1 } } },
+    { $sort: { count: -1, _id: 1 } },
+  ]).catch((error) => {
+    console.error("[getMyListingsService] country counts failed", error);
+    return [];
+  });
+
+  if (query.country) {
+    Object.assign(matchStage, createCountryLocationFilter(query.country));
   }
 
   if (query.excludeExpired) {
@@ -4356,9 +4474,11 @@ export const getMyListingsService = async (userId, query) => {
       daysLabel: daysMeta.daysLabel,
     };
   });
+  const countryCounts = await countryCountsPromise;
 
   return {
     items,
+    countries: countryCounts.map((entry) => ({ country: entry._id, count: entry.count })),
     pagination: {
       page,
       limit,

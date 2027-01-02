@@ -61,12 +61,53 @@ test("dealer directory and featured dealers filter by business country before pa
   for (const featuredOnly of [false, true]) {
     await service({ country: "Bahrain", featuredOnly, q: "Motors" });
     const match = pipeline[0].$match;
-    const countries = match["location.country"].$in;
-    assert.ok(countries.some((pattern) => pattern.test("Bahrain")));
-    assert.ok(countries.some((pattern) => pattern.test("BH")));
-    assert.ok(!countries.some((pattern) => pattern.test("Saudi Arabia")));
-    assert.ok(match.$or.some((filter) => filter["business.name"]?.$regex === "Motors"));
+    // A dealer matches through its main address or any of its country offices.
+    const countryCondition = match.$and.find((condition) =>
+      condition.$or?.some((filter) => filter["offices.country"]),
+    );
+    const mainCountries = countryCondition.$or.find((filter) => filter["location.country"])["location.country"].$in;
+    const officeCountries = countryCondition.$or.find((filter) => filter["offices.country"])["offices.country"].$in;
+    for (const countries of [mainCountries, officeCountries]) {
+      assert.ok(countries.some((pattern) => pattern.test("Bahrain")));
+      assert.ok(countries.some((pattern) => pattern.test("BH")));
+      assert.ok(!countries.some((pattern) => pattern.test("Saudi Arabia")));
+    }
+    const searchCondition = match.$and.find((condition) =>
+      condition.$or?.some((filter) => filter["business.name"]),
+    );
+    assert.ok(searchCondition.$or.some((filter) => filter["business.name"]?.$regex === "Motors"));
     assert.ok(pipeline.at(-1).$facet.total);
+  }
+});
+
+test("dealer cards show the office in the visitor's country, keeping the profile URL", async () => {
+  const sellerId = "6b1fdaeaa34aa86032e5cb70";
+  const name = "AutoMax Group";
+  const offices = [
+    { country: "United Arab Emirates", city: "Dubai" },
+    { country: "Saudi Arabia", city: "Riyadh" },
+  ];
+  const service = vm.runInNewContext(`${source}\ngetFeaturedDealersService;`, {
+    ...publicMarketplaceMatch,
+    LISTING_SOURCES: { DEALER_BUSINESS: "DEALER_BUSINESS", USER: "USER" },
+    Dealer: { aggregate: async () => [{ items: [{
+      dealerCountry: "Saudi Arabia", sellerId, name, location: "Riyadh, Saudi Arabia", offices,
+    }] }] },
+    buildSellerSlug,
+    translateDocuments: async () => {},
+  });
+
+  const profilePath = buildSellerPath({ id: sellerId, name, countryIso: "Saudi Arabia" });
+  for (const [country, expected] of [
+    ["UAE", "Dubai, United Arab Emirates"],
+    ["Saudi Arabia", "Riyadh, Saudi Arabia"],
+    ["Bahrain", "Riyadh, Saudi Arabia"],
+    ["", "Riyadh, Saudi Arabia"],
+  ]) {
+    const { items } = await service(country ? { country } : {});
+    assert.equal(items[0].location, expected, `country=${country}`);
+    assert.equal(items[0].canonicalPath, profilePath);
+    assert.equal(items[0].offices, undefined);
   }
 });
 

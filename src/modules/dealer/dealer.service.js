@@ -1824,7 +1824,7 @@ export const getProfile = async (userId) => {
     throw new ApiError(404, "Dealer profile not found");
   }
 
-  const [listingsCount, leadsCount] = await Promise.all([
+  const [listingsCount, leadsCount, listingCountries] = await Promise.all([
     VehicleListing.countDocuments({
       owner: userId,
       isDeleted: false,
@@ -1833,7 +1833,15 @@ export const getProfile = async (userId) => {
     Lead.countDocuments({
       $or: [{ sellerId: userId }, { dealerId: dealer._id }],
     }),
+    VehicleListing.distinct("location.country", {
+      owner: userId,
+      isDeleted: false,
+      "location.country": { $nin: [null, ""] },
+    }),
   ]);
+  // Country offices are only offered to dealers selling in several countries
+  // (e.g. AutoMax UAE + KSA) or who already added offices; others see no change.
+  const officesEnabled = (dealer.offices || []).length > 0 || listingCountries.length > 1;
 
   const documents = (dealer.documents || []).map((document) =>
     formatDealerDocument(document, dealer.status)
@@ -1932,6 +1940,19 @@ export const getProfile = async (userId) => {
 
     lng:
       dealer.location?.lng ?? null,
+
+    officesEnabled,
+
+    offices: (dealer.offices || []).map((office) => ({
+      _id: office._id,
+      country: office.country || "",
+      city: office.city || "",
+      address: office.address || "",
+      mapsLink: office.mapsLink || "",
+      phone: office.phone || "",
+      whatsapp: office.whatsapp || "",
+      email: office.email || "",
+    })),
 
     tier:
       dealer.subscription?.planNameSnapshot ||
@@ -2136,6 +2157,10 @@ export const updateProfile = async (userId, payload) => {
 
   if (payload.hours !== undefined) {
     dealer.hours = payload.hours;
+  }
+
+  if (payload.offices !== undefined) {
+    dealer.offices = payload.offices;
   }
 
   await dealer.save();

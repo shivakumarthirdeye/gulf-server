@@ -396,6 +396,7 @@ export const listQuerySchema = Joi.object({
   excludeExpired: Joi.boolean().default(false),
   sellerType: Joi.string().valid("all", "individual", "dealer").default("all"),
   search: Joi.string().trim().allow(""),
+  country: Joi.string().trim().max(120).allow(""),
 });
 
 const csvText = Joi.string().trim().max(500).allow("");

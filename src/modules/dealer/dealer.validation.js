@@ -24,7 +24,23 @@ export const businessStepSchema = Joi.object({
 
 const optionalUrlSchema = Joi.string().uri().allow("");
 
+const dealerOfficeSchema = Joi.object({
+  country: Joi.string().trim().min(2).max(80).required(),
+  city: Joi.string().trim().max(80).allow(""),
+  address: Joi.string().trim().max(240).allow(""),
+  mapsLink: optionalUrlSchema,
+  phone: Joi.string().trim().max(30).allow(""),
+  whatsapp: Joi.string().trim().max(30).allow(""),
+  email: Joi.string().trim().email().allow(""),
+});
+
 export const dealerProfileUpdateSchema = Joi.object({
+  // One office per country; customers see the office for the country they pick.
+  offices: Joi.array()
+    .items(dealerOfficeSchema)
+    .max(20)
+    .unique((a, b) => a.country.toLowerCase() === b.country.toLowerCase())
+    .messages({ "array.unique": "Add only one office per country" }),
   businessName: Joi.string().min(2).max(120),
   ownerName: Joi.string().min(2).max(100),
   category: Joi.string().max(80).allow(""),

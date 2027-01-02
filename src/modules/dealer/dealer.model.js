@@ -33,6 +33,21 @@ const mediaAssetSchema = new mongoose.Schema(
   { _id: false }
 );
 
+// One office per country a dealer operates in (e.g. AutoMax UAE and KSA).
+// Customers who pick a country see that country's office on the dealer page.
+const dealerOfficeSchema = new mongoose.Schema(
+  {
+    country: { type: String, trim: true, required: true },
+    city: { type: String, trim: true, default: "" },
+    address: { type: String, trim: true, default: "" },
+    mapsLink: { type: String, trim: true, default: "" },
+    phone: { type: String, trim: true, default: "" },
+    whatsapp: { type: String, trim: true, default: "" },
+    email: { type: String, trim: true, default: "" },
+  },
+  { _id: true }
+);
+
 const dealerSchema = new mongoose.Schema(
   {
     // Logged in User
@@ -316,6 +331,11 @@ const dealerSchema = new mongoose.Schema(
         type: Number,
         default: null,
       },
+    },
+
+    offices: {
+      type: [dealerOfficeSchema],
+      default: [],
     },
 
     /*
@@ -626,6 +646,7 @@ dealerSchema.index(
 );
 dealerSchema.index({ user: 1, status: 1 });
 dealerSchema.index({ "location.country": 1, status: 1, createdAt: -1 });
+dealerSchema.index({ "offices.country": 1, status: 1 });
 
 const Dealer = mongoose.model("Dealer", dealerSchema);
 
